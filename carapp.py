@@ -9,7 +9,13 @@ import pandas as pd
 from career_info import career_info
 
 app = Flask(__name__)
-CORS(app)
+# Restrict to your actual frontend domain(s) in production.
+# Add more origins to the list as needed (e.g. a custom domain later).
+ALLOWED_ORIGINS = os.environ.get(
+    "ALLOWED_ORIGINS",
+    "http://localhost:8080,http://localhost:5173"
+).split(",")
+CORS(app, origins=ALLOWED_ORIGINS)
 
 # --- Logging (replaces print statements — visible in terminal, and easy to
 # redirect to a file or log service later without touching the rest of the code) ---
@@ -80,13 +86,13 @@ def normalize_input(data: dict) -> dict:
         scaled = TRAIT_TRAIN_MIN + (v - FRONTEND_TRAIT_MIN) * (TRAIT_TRAIN_MAX - TRAIT_TRAIN_MIN) / (
             FRONTEND_TRAIT_MAX - FRONTEND_TRAIT_MIN
         )
-        out[col] = round(scaled)
+        out[col] = int(round(scaled))
 
     for col in P_COLS:
         v = max(FRONTEND_P_MIN, min(FRONTEND_P_MAX, float(data[col])))
         span = FRONTEND_P_MAX - FRONTEND_P_MIN
         pct = (v - FRONTEND_P_MIN) / span if span else 0
-        out[col] = 0 if pct <= 1 / 3 else (1 if pct <= 2 / 3 else 2)
+        out[col] = int(0 if pct <= 1 / 3 else (1 if pct <= 2 / 3 else 2))
 
     return out
 
@@ -162,8 +168,8 @@ def predict():
         probs = model.predict_proba(input_df)[0]
         top3_idx = probs.argsort()[::-1][:3]
         top3 = [
-            {"career": encoder.inverse_transform([idx])[0],
-             "confidence": round(float(probs[idx]) * 100, 1)}
+            {"career": str(encoder.inverse_transform([int(idx)])[0]),
+             "confidence": round(float(probs[int(idx)]) * 100, 1)}
             for idx in top3_idx
         ]
         log.info("Top 3: %s", top3)
@@ -192,4 +198,5 @@ def predict():
 
 
 if __name__ == "__main__":
-    app.run(debug=DEBUG_MODE)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=DEBUG_MODE)
